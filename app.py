@@ -381,13 +381,15 @@ def main():
     st.sidebar.title("Navigation")
     page = st.sidebar.selectbox(
         "Select Page",
-        ["System Overview", "Architecture", "Training Simulation", "Accuracy & Loss Graphs", "Privacy & Security Metrics", "Byzantine Tolerance", "Image Prediction"]
+        ["System Overview", "Architecture", "CP-ABE Management", "Training Simulation", "Accuracy & Loss Graphs", "Privacy & Security Metrics", "Byzantine Tolerance", "Image Prediction"]
     )
     
     if page == "System Overview":
         show_system_overview()
     elif page == "Architecture":
         show_architecture()
+    elif page == "CP-ABE Management":
+        show_cpabe_management()
     elif page == "Training Simulation":
         show_training_simulation()
     elif page == "Accuracy & Loss Graphs":
@@ -1723,6 +1725,415 @@ def show_image_prediction():
                         img = x_test[idx].reshape(28, 28)
                         true_label = np.argmax(y_test[idx])
                         st.image(img, caption=f"Digit: {true_label}", width=60)
+
+def show_cpabe_management():
+    st.header("🔐 CP-ABE Access Control Management")
+    
+    system = initialize_system()
+    
+    if not (hasattr(system, 'cpabe_system') and system.cpabe_system):
+        st.error("❌ Real CP-ABE system not available. Please restart the application.")
+        st.info("The CP-ABE management features require the real implementation to be loaded.")
+        return
+    
+    cpabe_system = system.cpabe_system
+    facility_policies = system.facility_policies
+    
+    # Tabs for different management functions
+    tab1, tab2, tab3, tab4, tab5 = st.tabs([
+        "🏥 Facility Management", 
+        "📋 Policy Creation", 
+        "🔍 Access Testing", 
+        "📊 System Status",
+        "📚 Policy Library"
+    ])
+    
+    with tab1:
+        st.subheader("Healthcare Facility Management")
+        
+        col1, col2 = st.columns([1, 1])
+        
+        with col1:
+            st.write("#### Register New Facility")
+            
+            # Facility registration form
+            facility_id = st.text_input("Facility ID", placeholder="e.g., hospital_001")
+            
+            facility_type = st.selectbox(
+                "Facility Type",
+                ["Hospital", "Clinic", "Research Center", "Emergency Center", "Pharmacy", "Laboratory"]
+            )
+            
+            location = st.selectbox(
+                "Location",
+                ["northeast", "southeast", "midwest", "southwest", "west"]
+            )
+            
+            specialization = st.selectbox(
+                "Specialization (Optional)",
+                ["None", "cardiology", "oncology", "pediatrics", "psychiatry", "pathology", "radiology", "surgery", "internal_medicine"]
+            )
+            
+            if st.button("Register Facility"):
+                if facility_id and facility_id not in cpabe_system.facility_keys:
+                    try:
+                        # Import facility type enum
+                        from core.real_cpabe import FacilityType
+                        
+                        type_mapping = {
+                            "Hospital": FacilityType.HOSPITAL,
+                            "Clinic": FacilityType.CLINIC,
+                            "Research Center": FacilityType.RESEARCH_CENTER,
+                            "Emergency Center": FacilityType.EMERGENCY_CENTER,
+                            "Pharmacy": FacilityType.PHARMACY,
+                            "Laboratory": FacilityType.LABORATORY
+                        }
+                        
+                        spec = None if specialization == "None" else specialization
+                        
+                        facility_info = cpabe_system.register_facility(
+                            facility_id,
+                            type_mapping[facility_type],
+                            location,
+                            spec
+                        )
+                        
+                        st.success(f"✅ Facility '{facility_id}' registered successfully!")
+                        st.json(facility_info)
+                        
+                    except Exception as e:
+                        st.error(f"❌ Registration failed: {e}")
+                else:
+                    if not facility_id:
+                        st.error("❌ Please provide a facility ID")
+                    else:
+                        st.error("❌ Facility ID already exists")
+        
+        with col2:
+            st.write("#### Registered Facilities")
+            
+            if cpabe_system.facility_keys:
+                facilities_data = []
+                for facility_id, key_info in cpabe_system.facility_keys.items():
+                    facilities_data.append({
+                        "Facility ID": facility_id,
+                        "Attributes": len(key_info['attributes']),
+                        "Sample Attributes": ", ".join(key_info['attributes'][:3]) + ("..." if len(key_info['attributes']) > 3 else "")
+                    })
+                
+                st.dataframe(pd.DataFrame(facilities_data), width='stretch')
+                
+                # Show detailed attributes for selected facility
+                selected_facility = st.selectbox("View Detailed Attributes", list(cpabe_system.facility_keys.keys()))
+                if selected_facility:
+                    st.write("**All Attributes:**")
+                    attrs = cpabe_system.facility_keys[selected_facility]['attributes']
+                    for attr in attrs:
+                        st.write(f"• {attr}")
+            else:
+                st.info("No facilities registered yet.")
+    
+    with tab2:
+        st.subheader("Policy Creation & Management")
+        
+        col1, col2 = st.columns([1, 1])
+        
+        with col1:
+            st.write("#### Create Custom Policy")
+            
+            # Policy creation methods
+            creation_method = st.radio(
+                "Creation Method",
+                ["Predefined Templates", "Custom Expression", "Interactive Builder"]
+            )
+            
+            if creation_method == "Predefined Templates":
+                policy_templates = facility_policies.get_data_access_policies()
+                
+                selected_template = st.selectbox("Select Template", list(policy_templates.keys()))
+                policy_text = policy_templates[selected_template]
+                
+                st.code(policy_text, language="text")
+                
+                # Allow editing
+                custom_policy = st.text_area("Edit Policy (Optional)", policy_text, height=100)
+                
+            elif creation_method == "Custom Expression":
+                st.write("Write your own policy using Boolean expressions:")
+                st.info("Use AND, OR operators and attributes like 'facility_type:hospital', 'specialization:cardiology'")
+                
+                custom_policy = st.text_area(
+                    "Policy Expression",
+                    placeholder="(facility_type:hospital OR facility_type:clinic) AND specialization:cardiology",
+                    height=100
+                )
+                
+            else:  # Interactive Builder
+                st.write("**Interactive Policy Builder**")
+                
+                # Facility type selection
+                allowed_types = st.multiselect(
+                    "Allowed Facility Types",
+                    ["hospital", "clinic", "research_center", "emergency_center", "pharmacy", "laboratory"]
+                )
+                
+                # Specialization requirements
+                required_specs = st.multiselect(
+                    "Required Specializations",
+                    ["cardiology", "oncology", "pediatrics", "psychiatry", "pathology", "radiology", "surgery", "internal_medicine"]
+                )
+                
+                # Location restrictions
+                allowed_locations = st.multiselect(
+                    "Allowed Locations",
+                    ["northeast", "southeast", "midwest", "southwest", "west"]
+                )
+                
+                # Additional attributes
+                additional_attrs = st.multiselect(
+                    "Additional Required Attributes",
+                    ["emergency_access:true", "research_access:true", "anonymized_data:true", "clinical_trials:true"]
+                )
+                
+                if allowed_types:
+                    # Build policy automatically
+                    facility_conditions = [f"facility_type:{t}" for t in allowed_types]
+                    custom_policy = "(" + " OR ".join(facility_conditions) + ")"
+                    
+                    if required_specs:
+                        spec_conditions = [f"specialization:{s}" for s in required_specs]
+                        spec_policy = "(" + " OR ".join(spec_conditions) + ")"
+                        custom_policy = f"({custom_policy}) AND {spec_policy}"
+                    
+                    if allowed_locations:
+                        loc_conditions = [f"location:{l}" for l in allowed_locations]
+                        loc_policy = "(" + " OR ".join(loc_conditions) + ")"
+                        custom_policy = f"({custom_policy}) AND {loc_policy}"
+                    
+                    if additional_attrs:
+                        for attr in additional_attrs:
+                            custom_policy = f"({custom_policy}) AND {attr}"
+                else:
+                    custom_policy = ""
+                
+                if custom_policy:
+                    st.code(custom_policy, language="text")
+            
+            # Policy validation
+            if custom_policy:
+                try:
+                    from core.real_cpabe import AccessTree
+                    access_tree = AccessTree(custom_policy)
+                    st.success("✅ Policy syntax is valid!")
+                    st.write(f"**Attributes required:** {', '.join(access_tree.attribute_list)}")
+                except Exception as e:
+                    st.error(f"❌ Policy syntax error: {e}")
+        
+        with col2:
+            st.write("#### Policy Library")
+            
+            # Show all predefined policies
+            policy_templates = facility_policies.get_data_access_policies()
+            
+            for policy_name, policy_expr in policy_templates.items():
+                with st.expander(f"📋 {policy_name.replace('_', ' ').title()}"):
+                    st.code(policy_expr, language="text")
+                    try:
+                        from core.real_cpabe import AccessTree
+                        tree = AccessTree(policy_expr)
+                        st.write(f"**Required attributes:** {', '.join(tree.attribute_list)}")
+                    except:
+                        pass
+    
+    with tab3:
+        st.subheader("Access Control Testing")
+        
+        col1, col2 = st.columns([1, 1])
+        
+        with col1:
+            st.write("#### Test Policy Access")
+            
+            # Select facility to test
+            if cpabe_system.facility_keys:
+                test_facility = st.selectbox("Select Facility to Test", list(cpabe_system.facility_keys.keys()))
+                
+                # Select or input policy
+                policy_source = st.radio("Policy Source", ["Predefined", "Custom"])
+                
+                if policy_source == "Predefined":
+                    policy_templates = facility_policies.get_data_access_policies()
+                    test_policy_name = st.selectbox("Select Policy", list(policy_templates.keys()))
+                    test_policy = policy_templates[test_policy_name]
+                else:
+                    test_policy = st.text_area("Enter Policy", placeholder="facility_type:hospital AND specialization:cardiology")
+                
+                if st.button("Test Access"):
+                    if test_facility and test_policy:
+                        try:
+                            from core.real_cpabe import AccessTree
+                            
+                            # Get facility attributes
+                            facility_attrs = cpabe_system.facility_keys[test_facility]['attributes']
+                            
+                            # Test policy satisfaction
+                            access_tree = AccessTree(test_policy)
+                            can_access = access_tree.satisfies(facility_attrs)
+                            
+                            if can_access:
+                                st.success(f"✅ **ACCESS GRANTED** for {test_facility}")
+                            else:
+                                st.error(f"❌ **ACCESS DENIED** for {test_facility}")
+                            
+                            # Show why
+                            st.write("**Analysis:**")
+                            st.write(f"Policy requires: {', '.join(access_tree.attribute_list)}")
+                            st.write(f"Facility has: {', '.join(facility_attrs)}")
+                            
+                            # Show missing attributes
+                            required = set(access_tree.attribute_list)
+                            available = set(facility_attrs)
+                            missing = required - available
+                            
+                            if missing:
+                                st.write(f"**Missing attributes:** {', '.join(missing)}")
+                            
+                        except Exception as e:
+                            st.error(f"❌ Test failed: {e}")
+            else:
+                st.info("No facilities registered for testing.")
+        
+        with col2:
+            st.write("#### Batch Access Testing")
+            
+            if cpabe_system.facility_keys:
+                batch_policy = st.text_area("Policy to Test Against All Facilities", 
+                                          placeholder="facility_type:hospital")
+                
+                if st.button("Test All Facilities"):
+                    if batch_policy:
+                        try:
+                            from core.real_cpabe import AccessTree
+                            access_tree = AccessTree(batch_policy)
+                            
+                            results = []
+                            for facility_id, key_info in cpabe_system.facility_keys.items():
+                                facility_attrs = key_info['attributes']
+                                can_access = access_tree.satisfies(facility_attrs)
+                                
+                                results.append({
+                                    "Facility": facility_id,
+                                    "Access": "✅ GRANTED" if can_access else "❌ DENIED",
+                                    "Match": can_access
+                                })
+                            
+                            st.dataframe(pd.DataFrame(results), width='stretch')
+                            
+                            # Summary
+                            granted = sum(1 for r in results if r["Match"])
+                            total = len(results)
+                            st.write(f"**Summary:** {granted}/{total} facilities granted access")
+                            
+                        except Exception as e:
+                            st.error(f"❌ Batch test failed: {e}")
+    
+    with tab4:
+        st.subheader("CP-ABE System Status")
+        
+        # System information
+        system_info = cpabe_system.get_system_info()
+        
+        col1, col2, col3, col4 = st.columns(4)
+        with col1:
+            st.metric("Total Attributes", system_info['total_attributes'])
+        with col2:
+            st.metric("Registered Facilities", system_info['registered_facilities'])
+        with col3:
+            st.metric("Available Policies", system_info['available_policies'])
+        with col4:
+            st.metric("Security Level", system_info['security_level'])
+        
+        st.write("#### Attribute Universe")
+        universe_attrs = cpabe_system.attributes_universe
+        
+        # Group attributes by category
+        attr_groups = {
+            "Facility Types": [a for a in universe_attrs if a.startswith("facility_type:")],
+            "Specializations": [a for a in universe_attrs if a.startswith("specialization:")],
+            "Locations": [a for a in universe_attrs if a.startswith("location:")],
+            "Access Types": [a for a in universe_attrs if "access:" in a or "care:" in a or "data:" in a],
+            "Other": [a for a in universe_attrs if not any(prefix in a for prefix in ["facility_type:", "specialization:", "location:", "access:", "care:", "data:"])]
+        }
+        
+        for group_name, attrs in attr_groups.items():
+            if attrs:
+                with st.expander(f"{group_name} ({len(attrs)} attributes)"):
+                    for attr in attrs:
+                        st.write(f"• {attr}")
+    
+    with tab5:
+        st.subheader("Policy Documentation & Examples")
+        
+        st.write("#### Policy Syntax Guide")
+        
+        st.write("**Basic Operators:**")
+        st.code("""
+AND - Both conditions must be true
+OR  - Either condition must be true
+()  - Grouping for complex expressions
+        """)
+        
+        st.write("**Attribute Format:**")
+        st.code("""
+facility_type:hospital
+specialization:cardiology  
+location:northeast
+emergency_access:true
+        """)
+        
+        st.write("#### Example Policies")
+        
+        examples = [
+            {
+                "name": "Emergency Access Only",
+                "policy": "emergency_access:true",
+                "description": "Grants access only to facilities with emergency capabilities"
+            },
+            {
+                "name": "Hospital Cardiac Care",
+                "policy": "facility_type:hospital AND specialization:cardiology",
+                "description": "Hospitals specializing in cardiology"
+            },
+            {
+                "name": "Research Centers with Clinical Trials",
+                "policy": "facility_type:research_center AND clinical_trials:true AND anonymized_data:true",
+                "description": "Research centers conducting clinical trials with anonymized data"
+            },
+            {
+                "name": "Regional Emergency Care",
+                "policy": "(facility_type:hospital OR facility_type:emergency_center) AND (location:northeast OR location:southeast)",
+                "description": "Emergency care facilities in northeastern or southeastern regions"
+            }
+        ]
+        
+        for example in examples:
+            with st.expander(f"📝 {example['name']}"):
+                st.write(example['description'])
+                st.code(example['policy'])
+                
+                # Test this example against registered facilities
+                if cpabe_system.facility_keys:
+                    try:
+                        from core.real_cpabe import AccessTree
+                        access_tree = AccessTree(example['policy'])
+                        
+                        matches = 0
+                        for facility_id, key_info in cpabe_system.facility_keys.items():
+                            if access_tree.satisfies(key_info['attributes']):
+                                matches += 1
+                        
+                        st.write(f"**Would grant access to:** {matches}/{len(cpabe_system.facility_keys)} registered facilities")
+                    except:
+                        pass
 
 if __name__ == "__main__":
     main()
