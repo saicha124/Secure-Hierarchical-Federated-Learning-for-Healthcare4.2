@@ -570,7 +570,7 @@ class CPABEIntegration:
         return {
             'total_attributes': len(self.attributes_universe),
             'registered_facilities': len(self.facility_keys),
-            'available_policies': list(self.facility_policies.get_data_access_policies().keys()),
+            'available_policies': len(self.facility_policies.get_data_access_policies()),
             'security_level': '256-bit bilinear groups',
             'encryption_algorithm': 'CP-ABE with AES-256 hybrid encryption'
         }
