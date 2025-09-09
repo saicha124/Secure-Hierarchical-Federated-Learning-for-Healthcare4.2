@@ -141,12 +141,22 @@ class ShamirSecretSharing:
         }
 
 
+# Legacy CP-ABE implementation - replaced by RealCPABE in real_cpabe.py
 class CPABEAccessControl:
-    """Simplified implementation of Ciphertext-Policy Attribute-Based Encryption"""
+    """Simplified implementation of Ciphertext-Policy Attribute-Based Encryption - DEPRECATED"""
     
     def __init__(self):
         self.master_key = self._generate_master_key()
         self.public_parameters = self._generate_public_parameters()
+        
+        # Import the real CP-ABE implementation
+        try:
+            from .real_cpabe import CPABEIntegration
+            self.real_cpabe = CPABEIntegration()
+            print("Real CP-ABE system initialized successfully!")
+        except ImportError as e:
+            print(f"Warning: Could not initialize real CP-ABE: {e}")
+            self.real_cpabe = None
         
     def _generate_master_key(self) -> bytes:
         """Generate master secret key"""

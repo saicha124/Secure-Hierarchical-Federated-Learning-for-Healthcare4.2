@@ -21,6 +21,12 @@ from sklearn.linear_model import LogisticRegression
 from .crypto_primitives import DifferentialPrivacy, ShamirSecretSharing
 from .byzantine_tolerance import ValidatorCommittee, ProofOfWork
 from .healthcare_data import HealthcareDataSimulator
+try:
+    from .real_cpabe import CPABEIntegration, FacilityType, HealthcareFacilityPolicies
+    REAL_CPABE_AVAILABLE = True
+except ImportError:
+    REAL_CPABE_AVAILABLE = False
+    print("Warning: Real CP-ABE not available, using simplified version")
 
 class FederatedLearningSystem:
     """Main federated learning system coordinating all components"""
@@ -74,6 +80,15 @@ class FederatedLearningSystem:
         
         # Initialize data simulator
         self.data_simulator = HealthcareDataSimulator()
+        
+        # Initialize real CP-ABE system for healthcare facilities
+        if REAL_CPABE_AVAILABLE:
+            self.cpabe_system = CPABEIntegration()
+            self.facility_policies = HealthcareFacilityPolicies()
+            self._register_facilities_with_cpabe()
+        else:
+            self.cpabe_system = None
+            self.facility_policies = None
         
         # System state
         self.current_round = 0
@@ -234,6 +249,38 @@ class FederatedLearningSystem:
         """Assign facility types for diversity"""
         types = ["hospital", "clinic", "research_center", "emergency_center"]
         return types[index % len(types)]
+    
+    def _register_facilities_with_cpabe(self):
+        """Register healthcare facilities with the CP-ABE system"""
+        if not self.cpabe_system:
+            return
+            
+        facility_type_mapping = {
+            "hospital": FacilityType.HOSPITAL,
+            "clinic": FacilityType.CLINIC, 
+            "research_center": FacilityType.RESEARCH_CENTER,
+            "emergency_center": FacilityType.EMERGENCY_CENTER
+        }
+        
+        locations = ["northeast", "southeast", "midwest", "southwest", "west"]
+        specializations = ["cardiology", "oncology", "pediatrics", "psychiatry", "internal_medicine"]
+        
+        for i, facility in enumerate(self.healthcare_facilities):
+            facility_type_str = self._get_facility_type(i)
+            facility_type = facility_type_mapping[facility_type_str]
+            location = locations[i % len(locations)]
+            specialization = specializations[i % len(specializations)]
+            
+            # Register facility with CP-ABE system
+            facility_info = self.cpabe_system.register_facility(
+                facility.facility_id,
+                facility_type,
+                location,
+                specialization
+            )
+            
+            # Store CP-ABE info in the facility
+            facility.cpabe_info = facility_info
     
     def get_model(self):
         """Create model with specific architecture"""
