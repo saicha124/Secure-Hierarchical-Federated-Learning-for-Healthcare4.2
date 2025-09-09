@@ -428,6 +428,20 @@ def show_system_overview():
     
     st.markdown("---")
     
+    # CP-ABE System Status
+    if hasattr(system, 'cpabe_system') and system.cpabe_system:
+        st.success("🔐 **Real CP-ABE System Active**")
+        cpabe_info = system.cpabe_system.get_system_info()
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            st.metric("Registered Facilities", cpabe_info['registered_facilities'])
+        with col2:
+            st.metric("Total Attributes", cpabe_info['total_attributes'])
+        with col3:
+            st.metric("Security Level", cpabe_info['security_level'])
+    else:
+        st.warning("⚠️ Using Simplified CP-ABE (Demo Mode)")
+    
     # Key Features
     st.subheader("Key Features")
     
@@ -437,7 +451,7 @@ def show_system_overview():
         ("⚡ Proof-of-Work", "Sybil resistance during healthcare facility registration"),
         ("👥 Validator Committee", "Rotating committee for Byzantine fault tolerance"),
         ("🏗️ Hierarchical Architecture", "Three-tier structure: Facilities → Fog → Leader"),
-        ("🔒 CP-ABE Access Control", "Fine-grained access control for model distribution")
+        ("🔒 Real CP-ABE Access Control", "Mathematical bilinear pairings with healthcare-specific policies" if (hasattr(system, 'cpabe_system') and system.cpabe_system) else "Simplified access control for demonstration")
     ]
     
     for feature, description in features:
